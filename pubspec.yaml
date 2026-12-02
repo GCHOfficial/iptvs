@@ -47,7 +47,7 @@ dependencies:
   crypto: ^3.0.8
   supabase_flutter: ^2.18.3
   url_launcher: ^6.3.3
-  cached_network_image: ^4.0.7
+  cached_network_image: ^4.1.1
   package_info_plus: ^10.2.2
   cryptography: ^2.9.0
   timezone: ^0.11.2
@@ -63,7 +63,7 @@ dependencies:
   # registration and the iOS pod to exist at all.
   iptvs_ios_player:
     path: packages/iptvs_ios_player
-  sentry_flutter: ^10.6.0
+  sentry_flutter: ^10.7.0
 
 # media_kit_video and media_kit_libs_video (pub.dev) both declare
 # `media_kit: ^1.2.6`. Pinning media_kit itself to a git ref for
