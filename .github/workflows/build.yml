@@ -54,7 +54,7 @@ jobs:
       # links). `pages.yml` only builds the panel, and only on pushes to main
       # that touch it — so until this step existed these tests ran nowhere in
       # CI, including on the PRs that changed them.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.23.5' # exact: astro 7.4 requires >=22.23.4 and '22' once resolved to a stale runner copy; bumped by hand (Dependabot never touches it)
           cache: npm
