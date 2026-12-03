@@ -21,7 +21,7 @@ on:
 # it can: the Windows-runner C++ (GDI overlay, HDR badges), the Android Kotlin
 # (native HDR player / preview engine), and the workflow YAML.
 #
-# java-kotlin needs a CodeQL CLI that accepts the app's Kotlin (2.4.20).
+# java-kotlin needs a CodeQL CLI that accepts the app's Kotlin (2.4.21).
 # Support landed in CLI 2.27.1 / codeql-bundle-v2.27.1 (its extractor vendors
 # kotlin-compiler 2.4.20) — an older CLI aborts with "Kotlin version 2.4.20 is
 # too recent" and fails the whole analysis.
@@ -32,9 +32,12 @@ on:
 # the bundle a candidate SHA actually ships before pinning it:
 #   gh api repos/github/codeql-action/contents/src/defaults.json?ref=<sha> \
 #     --jq '.content' | base64 -d
-# The current pin (v4.39.4) ships codeql-bundle-v2.27.5. Kotlin 2.4.0 -> 2.4.10
-# (deps#155) and then 2.4.10 -> 2.4.20 (deps#220) are each exactly the kind of
-# upgrade that required moving the pin.
+# The current pin (v4.39.5) ships codeql-bundle-v2.27.6, which accepts Kotlin
+# below 2.4.30. Kotlin 2.4.0 -> 2.4.10 (deps#155) and then 2.4.10 -> 2.4.20
+# (deps#220) are each exactly the kind of upgrade that required moving the pin.
+# Kotlin 2.5.0 (#322) is held for this reason: as of 2026-12-03 no released
+# bundle accepts it ("Kotlin version 2.5.0 is too recent. CodeQL currently
+# supports versions below 2.4.30").
 #
 # Not covered:
 #   - javascript-typescript: web/ is only Flutter's generated bootstrap (no source).
