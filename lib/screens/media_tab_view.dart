@@ -6,6 +6,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../data/library_repository.dart';
+import '../data/net.dart';
 import '../data/source_hint_parser.dart';
 import '../sources/source.dart';
 import '../theme.dart';
@@ -1535,7 +1536,9 @@ class _MediaDetailsSheetState extends State<MediaDetailsSheet> {
             FocusScope.of(context).nextFocus();
           }
         });
-      });
+        // `whenComplete` returns a second future that fails too. The browser
+        // below shows the error; unhandled, this copy was reported as a crash.
+      }).ignore();
     }
   }
 
@@ -1875,7 +1878,7 @@ class _SeriesBrowser extends StatelessWidget {
         }
         if (snapshot.hasError) {
           return Text(
-            'Could not load seasons: ${snapshot.error}',
+            sourceLoadErrorMessage(snapshot.error!),
             style: const TextStyle(color: AppColors.textLo),
           );
         }
@@ -1942,7 +1945,7 @@ class _SeriesBrowser extends StatelessWidget {
                           return Align(
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              'Could not load episodes: ${episodeSnapshot.error}',
+                              sourceLoadErrorMessage(episodeSnapshot.error!),
                               style: const TextStyle(color: AppColors.textLo),
                             ),
                           );
