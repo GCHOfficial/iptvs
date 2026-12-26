@@ -533,6 +533,14 @@ class _BoundedByteSink implements Sink<List<int>> {
   Uint8List takeBytes() => _builder.takeBytes();
 }
 
+/// The account name in a home-directory path (`C:\Users\<name>\…`,
+/// `/home/<name>/…`, `/Users/<name>/…`), often a real person's name. OS errors
+/// quote the full path, so it reached crash reports and exported logs.
+final _userHomePath = RegExp(
+  r"""((?:[A-Za-z]:[\\/]+Users[\\/]+)|(?:(?<![\w.:/-])/(?:home|Users)/))[^\\/:*?"<>|\r\n']+""",
+  caseSensitive: false,
+);
+
 /// Redacts secret-looking material from free-form [text] (an exception
 /// message, an mpv log line) so it is safe to log or show on screen. Finds an
 /// embedded http(s) URL and redacts its path segments that look like
@@ -540,6 +548,11 @@ class _BoundedByteSink implements Sink<List<int>> {
 /// in the *path* (`/live/user/pass/123.ts`), which [redactUrl]'s query-focused
 /// redaction wouldn't touch.
 String redactText(String text) {
+  // First, because the URL/path pass below rewrites separators.
+  text = text.replaceAllMapped(
+    _userHomePath,
+    (match) => '${match.group(1)}<user>',
+  );
   // **Every** URL in the text, not just the first. This used `firstMatch` and
   // returned after replacing one URL, so a second URL in the same line, such
   // as an error that quotes both the requested and the redirected address,

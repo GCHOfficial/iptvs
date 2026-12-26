@@ -42,6 +42,22 @@ void main() {
   });
 
   group('redactText', () {
+    test('removes the account name from home-directory paths', () {
+      for (final (input, name) in [
+        (r"path = 'C:\Users\jane\AppData\Roaming\x.json' (errno = 5)", 'jane'),
+        (r"path = 'C:\Users\Jane Doe\AppData\x.json'", 'Jane Doe'),
+        (r'C:\\Users\\jane\\AppData', 'jane'),
+        ("path = '/home/jane/.local/share/x.json'", 'jane'),
+        ("path = '/Users/jane/Library/x.json'", 'jane'),
+      ]) {
+        final out = redactText(input);
+        expect(out, isNot(contains(name)), reason: input);
+        expect(out, contains('user'), reason: input);
+      }
+      // A provider URL's own /home/ route is not a home directory.
+      expect(redactText('GET http://h.test/home/page'), contains('/home/page'));
+    });
+
     test('redacts credential path segments of a URL inside a message', () {
       const message =
           'PlayerError: failed to open '
