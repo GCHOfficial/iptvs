@@ -316,7 +316,31 @@ fi
 # and a tombstone is written to `crash`.
 "${ADB[@]}" logcat -b all -G 16M >/dev/null 2>&1 || true
 "${ADB[@]}" logcat -b all -c >/dev/null 2>&1 || "${ADB[@]}" logcat -c >/dev/null 2>&1 || true
-"${ADB[@]}" logcat -b all -v time >"$LOG" 2>&1 &
+# An emulator can drop its adb connection for a moment. `logcat` exits when that
+# happens, and as every check reads this file, the run then failed with the app
+# working on screen. So reconnect, resuming from the last line's timestamp.
+# `-T` is inclusive, so lines already captured for that instant are filtered out
+# rather than counted twice.
+capture_logcat() {
+  local pid="" last="" seen="$OUT/.logcat.seen"
+  trap '[ -n "$pid" ] && kill "$pid" 2>/dev/null; exit 0' TERM
+  while :; do
+    : >"$seen"
+    if [ -n "$last" ]; then grep -F -- "$last" "$LOG" >"$seen" || true; fi
+    "${ADB[@]}" logcat -b all -v time ${last:+-T "$last"} \
+      > >(grep --line-buffered -a -vxF -f "$seen" >>"$LOG") 2>&1 &
+    pid=$!
+    wait "$pid" || true
+    pid=""
+    sleep 1
+    echo "  logcat disconnected; reconnecting" >&2
+    # Close a line the drop may have cut short, so the next one stays whole.
+    echo >>"$LOG"
+    last=$(grep -a -oE '^[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}' "$LOG" | tail -n 1) || true
+  done
+}
+: >"$LOG"
+capture_logcat &
 LOGCAT_PID=$!
 cleanup() {
   kill "$LOGCAT_PID" >/dev/null 2>&1 || true
