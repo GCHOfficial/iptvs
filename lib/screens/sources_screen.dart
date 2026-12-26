@@ -1132,7 +1132,13 @@ class _EditSourceScreenState extends State<EditSourceScreen> {
         if (converted != null) config = converted;
       }
       await widget.store.save(config);
-      if (mounted) Navigator.of(context).pop(true);
+      if (!mounted) return;
+      // The Type menu can be opened while the save is in flight, and it is a
+      // route of its own: a plain pop would close it with this form's result.
+      final route = ModalRoute.of(context);
+      Navigator.of(context)
+        ..popUntil((r) => r == route)
+        ..pop(true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }

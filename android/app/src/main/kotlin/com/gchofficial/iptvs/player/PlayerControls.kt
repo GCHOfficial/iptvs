@@ -78,6 +78,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import android.util.Log
 import android.view.View
+import android.view.ViewGroup
 import com.gchofficial.iptvs.BuildConfig
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -201,7 +202,15 @@ fun PlayerScreen(
         // a pre-attached view would be laid out in that same traversal. Measured
         // both ways on a TV emulator — see docs/player.md.
         key(videoView) {
-            AndroidView(factory = { videoView }, modifier = Modifier.fillMaxSize())
+            // The engine owns this view, so a host Compose has not disposed yet
+            // can still hold it; adding it again would throw.
+            AndroidView(
+                factory = {
+                    (videoView.parent as? ViewGroup)?.removeView(videoView)
+                    videoView
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         // Tap layer (below the controls) toggles visibility on touch devices.
