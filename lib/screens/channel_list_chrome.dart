@@ -308,6 +308,14 @@ class _ChannelToolbarIconButtonState extends State<ChannelToolbarIconButton> {
   }
 }
 
+/// [value] if it is still one of [ids], else null ("All categories").
+///
+/// A refresh can drop the selected category. `DropdownButton` only asserts on
+/// that in debug; in release it keeps the old index, and opening the menu then
+/// reads past the end of the shorter list (IPTVS-14).
+String? _listedOrNull(String? value, Iterable<String> ids) =>
+    value != null && ids.contains(value) ? value : null;
+
 class ChannelCategoryDropdown extends StatelessWidget {
   final List<Category> categories;
   final String? value;
@@ -328,7 +336,7 @@ class ChannelCategoryDropdown extends StatelessWidget {
         focusColor: Colors.transparent,
         isDense: true,
         isExpanded: true,
-        value: value,
+        value: _listedOrNull(value, categories.map((c) => c.id)),
         dropdownColor: AppColors.panelHi,
         borderRadius: BorderRadius.circular(AppRadius.control),
         icon: const Icon(Icons.expand_more, color: AppColors.textLo),
@@ -378,7 +386,7 @@ class MediaCategoryDropdown extends StatelessWidget {
         focusColor: Colors.transparent,
         isDense: true,
         isExpanded: true,
-        value: value,
+        value: _listedOrNull(value, categories.map((c) => c.id)),
         dropdownColor: AppColors.panelHi,
         borderRadius: BorderRadius.circular(AppRadius.control),
         icon: const Icon(Icons.expand_more, color: AppColors.textLo),

@@ -2076,7 +2076,7 @@ class _ChannelListScreenState extends State<ChannelListScreen>
           );
         } catch (_) {}
       }
-      messenger.showSnackBar(
+      messenger.showIfMounted(
         SnackBar(content: Text('Could not play: ${redactText('$e')}')),
       );
     } finally {
@@ -2119,7 +2119,7 @@ class _ChannelListScreenState extends State<ChannelListScreen>
         zapChannels: zapChannels,
       );
     } catch (e) {
-      messenger.showSnackBar(
+      messenger.showIfMounted(
         SnackBar(content: Text('Could not play: ${redactText('$e')}')),
       );
     } finally {
@@ -2258,7 +2258,7 @@ class _ChannelListScreenState extends State<ChannelListScreen>
     final programmes = await widget.repo.archiveProgrammes(channel);
     if (!mounted) return;
     if (programmes.isEmpty) {
-      messenger.showSnackBar(
+      messenger.showIfMounted(
         const SnackBar(
           content: Text('No catch-up guide cached for this channel yet'),
         ),
@@ -2337,7 +2337,7 @@ class _ChannelListScreenState extends State<ChannelListScreen>
       if (_preview.stream != null && mounted) await _preview.play();
       _restoreListFocusAfterPlayback();
     } catch (e) {
-      messenger.showSnackBar(
+      messenger.showIfMounted(
         SnackBar(content: Text('Could not play catch-up: ${redactText('$e')}')),
       );
     } finally {
@@ -2377,7 +2377,7 @@ class _ChannelListScreenState extends State<ChannelListScreen>
       _replaceMediaItem(detailed);
       _showMediaDetails(detailed);
     } catch (e) {
-      messenger.showSnackBar(
+      messenger.showIfMounted(
         SnackBar(content: Text('Could not open: ${redactText('$e')}')),
       );
     }
@@ -2440,7 +2440,7 @@ class _ChannelListScreenState extends State<ChannelListScreen>
       unawaited(_media(ContentKind.series).loadContinueWatching());
       _restoreListFocusAfterPlayback();
     } catch (e) {
-      messenger.showSnackBar(
+      messenger.showIfMounted(
         SnackBar(content: Text('Could not play: ${redactText('$e')}')),
       );
     } finally {
@@ -3523,3 +3523,12 @@ class _ChannelListZapCatalog implements ZapCatalog {
 /// [_ChannelListZapCatalog], and only for a range that has no provider
 /// categories at all.
 const String _kZapSourcePrefix = 'zapsrc:';
+
+extension on ScaffoldMessengerState {
+  /// For a message after an `await`: this screen owns its messenger, so leaving
+  /// the screen disposes it, and showing a snackbar then throws. Nobody is left
+  /// to read the message.
+  void showIfMounted(SnackBar snackBar) {
+    if (mounted) showSnackBar(snackBar);
+  }
+}
