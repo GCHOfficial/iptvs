@@ -199,7 +199,48 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # An emulator sometimes drops its adb connection in the first second after
+      # boot, while the action is still applying settings. That is retried once.
+      # The driver creates its output directory as it starts, so once that exists
+      # any failure is a real result: it is never retried, and fails the job.
       - name: Run the TV flow check
+        id: drive
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          cores: 2
+          ram-size: 2048M
+          disk-size: 6G
+          # Replaces the action's defaults; `-no-snapshot` keeps every run a
+          # cold boot so a half-written snapshot can never make a failure
+          # unreproducible.
+          emulator-options: >-
+            -no-window -gpu swiftshader_indirect -no-snapshot -noaudio
+            -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          # Invoked through `bash` rather than relying on the file mode: the
+          # script is bash-specific (arrays, `local`) and this way a lost
+          # executable bit is a non-event.
+          # One line on purpose: android-emulator-runner runs every line of
+          # `script` as its own `sh -c`, so a backslash continuation hands the
+          # driver a literal `\` (first run: "unknown argument: \", exit 2).
+          script: bash tool/android_tv_emulator_check.sh --apk apk/app-development-debug.apk --out "$RUNNER_TEMP/tv-artifacts" --label "${{ matrix.slug }}" ${{ matrix.force-skia-gl && '--force-skia-gl' || '' }} ${{ (github.event_name == 'workflow_dispatch' && inputs.strict) && '--strict' || '' }}
+      - name: Decide whether the emulator died before the check started
+        id: boot
+        if: steps.drive.outcome == 'failure'
+        run: |
+          if [ -d "$RUNNER_TEMP/tv-artifacts" ]; then
+            echo "::error::The TV flow check ran and failed."
+            exit 1
+          fi
+          echo "::warning::Emulator lost before the check started; retrying once."
+          echo "retry=true" >>"$GITHUB_OUTPUT"
+      - name: Run the TV flow check (retry)
+        if: steps.boot.outputs.retry == 'true'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ matrix.api-level }}
@@ -339,7 +380,39 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # An emulator sometimes drops its adb connection in the first second after
+      # boot, while the action is still applying settings. That is retried once.
+      # The driver creates its output directory as it starts, so once that exists
+      # any failure is a real result: it is never retried, and fails the job.
       - name: Run the live-cut TV flow check
+        id: drive
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: android-tv
+          arch: x86_64
+          profile: tv_1080p
+          cores: 2
+          ram-size: 2048M
+          disk-size: 6G
+          emulator-options: >-
+            -no-window -gpu swiftshader_indirect -no-snapshot -noaudio
+            -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: bash tool/android_tv_emulator_check.sh --apk apk/app-development-debug.apk --out "$RUNNER_TEMP/tv-artifacts" --label live-cut --live-cut ${{ (github.event_name == 'workflow_dispatch' && inputs.strict) && '--strict' || '' }}
+      - name: Decide whether the emulator died before the check started
+        id: boot
+        if: steps.drive.outcome == 'failure'
+        run: |
+          if [ -d "$RUNNER_TEMP/tv-artifacts" ]; then
+            echo "::error::The TV flow check ran and failed."
+            exit 1
+          fi
+          echo "::warning::Emulator lost before the check started; retrying once."
+          echo "retry=true" >>"$GITHUB_OUTPUT"
+      - name: Run the live-cut TV flow check (retry)
+        if: steps.boot.outputs.retry == 'true'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 36
