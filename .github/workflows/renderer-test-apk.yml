@@ -8,7 +8,7 @@ name: Renderer-test APK
 #
 # The build switches Flutter's Impeller renderer **off**, so the engine runs its
 # Skia OpenGL renderer instead (`io.flutter.embedding.android.EnableImpeller =
-# false`, still honoured by Flutter 3.50.1's Android engine, and deprecated).
+# false`, still honoured by Flutter 3.50.4's Android engine, and deprecated).
 # Not `ImpellerBackend=opengles`: that TV's tombstones carry none of Impeller's
 # Vulkan worker threads (`IplrVkFenceWait`, `IplrVkResMgr`), so it is most likely
 # already on Impeller's OpenGLES backend, and forcing that would change nothing.
@@ -45,7 +45,7 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: 3.50.1
+  FLUTTER_VERSION: 3.50.4
 
 jobs:
   build:

@@ -46,13 +46,13 @@ permissions:
 env:
   # Must match the version the uploaded engine debug files were built from, or
   # the `libflutter.so` frames in the SIGSEGV event arrive as bare addresses.
-  # 3.50.1 is engine revision 4d35714800b9266b6693a58e1225ecd7e9e45ed7. Its
+  # 3.50.4 is engine revision 9cd60c2018612c4602571f959abc20236181c996. Its
   # symbols reach Sentry with the first release built on it (`release.yml` and
   # `google-play.yml` run `tool/sentry_upload_engine_symbols.sh`), so this
   # workflow needs no upload step of its own; a crash-test run made *before*
   # that release gets bare `libflutter.so` addresses. Keep it in step with
   # `build.yml`'s `FLUTTER_VERSION`.
-  FLUTTER_VERSION: 3.50.1
+  FLUTTER_VERSION: 3.50.4
 
 jobs:
   build:

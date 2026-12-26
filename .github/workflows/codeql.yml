@@ -46,7 +46,7 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: 3.50.1
+  FLUTTER_VERSION: 3.50.4
 
 jobs:
   analyze:
