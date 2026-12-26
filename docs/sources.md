@@ -534,6 +534,46 @@ in cleartext, which directly contradicts what E2EE exists to guarantee for a pro
 enabled. If it is ever built it needs its own threat model and an explicit decision for E2EE
 profiles, not a rider on a source-handling change.
 
+## Playlists imported from a file
+
+An M3U source is either a URL or a file the user imported (`LocalPlaylistStore`,
+`lib/data/local_playlist_store.dart`). The app keeps **its own copy** in
+`<application support>/playlists/<id>.m3u`, because the original is usually on a USB stick or
+behind a permission that ends with the picker. Changing the original does nothing until the user
+picks "Replace file".
+
+- **`fields['localPlaylist']` holds an opaque id, never a path.** iOS moves the app container
+  between versions, and an id restricted to 32 hex digits cannot point outside the directory
+  whatever a config carries. `localPlaylistName` is for display. `playlistUrl` is absent, so every
+  reader has to go through `SourceConfig.localPlaylistId`.
+- **It never leaves the device.** `pushableSources` drops these from a push *and* from the managed
+  ids; the second half matters as much, since a pull deletes a managed source the panel no longer
+  lists. For the same reason the form offers a file only for a new source or one that already has a
+  file: an existing URL source may be cloud-managed, and a pull would put the URL back.
+- **Replacing a file must call `AppDatabase.invalidateChannels`** (`SourcesScreen._edit`). The
+  channel cache has no age check, so otherwise the new file is never read. Channel ids come from
+  the stream URL, so favorites survive for every entry whose URL is unchanged.
+- **Imports are staged** as `<id>.tmp` until the form is saved. Leaving the form deletes the copy,
+  opening one clears any a killed app left, and replacing or deleting a source, or deleting its
+  local profile, deletes the file.
+- The copy is **plain text**, like the file it came from, although playlists often carry
+  credentials. It sits in app-private storage and Android backup is off.
+- The import check (`countPlaylistChannels`) is a line scan, not the real parser: parsing hashes
+  every URL, and a slow TV box would pay for that twice.
+
+There are two ways in, both offered everywhere:
+
+- **The system file dialog** (`playlist_picker.dart`). Android uses `PlaylistPicker.kt`, not
+  `file_selector_android`, which reads the whole file into the Java heap on the main thread and
+  sends it over a method channel. Many televisions have no dialog, and Android TV answers the
+  intent with a stub (`frameworkpackagestubs`) that only says so; that counts as no picker.
+- **"Send from another device"** (`playlist_upload_server.dart`): a page on the local network,
+  opened by QR code, for exactly those televisions. It follows the diagnostics share's rules
+  (docs/cloud-sync.md "The LAN fallback"), caps the body while streaming it to disk, takes one
+  upload at a time, and closes once a file is accepted or after 10 minutes.
+
+Pinned by `test/local_playlist_test.dart` and `PlaylistPickerTest.kt`.
+
 ## Stalker adult ("censored") genres
 
 Ministra marks adult genres `censored: 1` in `get_genres`, and many portals

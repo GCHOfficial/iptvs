@@ -1287,6 +1287,20 @@ class AppDatabase {
     );
   }
 
+  /// Forgets when [sourceId]'s channels and guide were last fetched, so the next
+  /// load reads the provider instead of the cache. The channel cache has no age
+  /// check, so without this a replaced playlist file would never be read.
+  ///
+  /// The rows stay until that load replaces them, as in [invalidateEpg].
+  Future<void> invalidateChannels(String sourceId) async {
+    await _db.update(
+      'sources',
+      {'synced_at': null, 'epg_synced_at': null},
+      where: 'id = ?',
+      whereArgs: [sourceId],
+    );
+  }
+
   /// Returns aggregate cache size and last-successful-refresh values without
   /// exposing any provider URLs, credentials, or row contents.
   Future<CacheStats> cacheStats(String sourceId) async {

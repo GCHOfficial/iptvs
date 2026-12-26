@@ -20,7 +20,8 @@ element can't.
 ## Features
 
 - **Providers, one interface** — Stalker (MAG portal), Xtream Codes, and M3U/M3U8
-  playlists, plus a built-in demo source. Live TV, Movies (VOD), and Series.
+  playlists (from a URL or a file), plus a built-in demo source. Live TV,
+  Movies (VOD), and Series.
 - **Credential-free demo catalogue** — generated now/next and archive rows,
   codec/HLS/HEVC/MP4 playback fixtures, four Blender open-movie films with
   artwork and attribution metadata, and two browsable series hierarchies.

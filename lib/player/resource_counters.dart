@@ -36,6 +36,7 @@ class ResourceCounters {
   static int channelOwners = 0;
   static int linuxNativeSessions = 0;
   static int diagnosticsShareServers = 0;
+  static int playlistUploadServers = 0;
 
   static void incMediaKitPlayers() {
     if (kDebugMode) mediaKitPlayers++;
@@ -107,6 +108,16 @@ class ResourceCounters {
     if (kDebugMode) diagnosticsShareServers--;
   }
 
+  /// The LAN page that receives a playlist file (`PlaylistUploadServer`), under
+  /// the same rules as [incDiagnosticsShareServers].
+  static void incPlaylistUploadServers() {
+    if (kDebugMode) playlistUploadServers++;
+  }
+
+  static void decPlaylistUploadServers() {
+    if (kDebugMode) playlistUploadServers--;
+  }
+
   /// Snapshot of Dart-side counters merged with the native `debugCounters`
   /// map (Android/Windows/iOS only). Empty in release; never throws — any native
   /// failure (missing method, platform exception, wrong shape) just omits the
@@ -120,6 +131,7 @@ class ResourceCounters {
       'channelOwners': channelOwners,
       'linuxNativeSessions': linuxNativeSessions,
       'diagnosticsShareServers': diagnosticsShareServers,
+      'playlistUploadServers': playlistUploadServers,
     };
     if (Platform.isAndroid || Platform.isWindows || Platform.isIOS) {
       try {
@@ -150,5 +162,6 @@ class ResourceCounters {
     channelOwners = 0;
     linuxNativeSessions = 0;
     diagnosticsShareServers = 0;
+    playlistUploadServers = 0;
   }
 }
