@@ -13,7 +13,9 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:iptvs/data/app_database.dart';
 import 'package:iptvs/data/library_repository.dart';
 import 'package:iptvs/data/secret_locator_vault.dart';
+import 'package:iptvs/data/source_identity_migration.dart';
 import 'package:iptvs/sources/source.dart';
+import 'package:iptvs/sources/source_config.dart';
 import 'package:iptvs/sources/source_identity.dart';
 
 import 'support/historical_database_fixtures.dart';
@@ -440,9 +442,8 @@ void main() {
       expect(read.map((i) => i.id), items.map((i) => i.id));
       expect(read.every((i) => hasSealedLocator(i.extra)), isTrue);
       expect(
-        (await db.revealMediaItem(
-          read.firstWhere((i) => i.id == 'm1500'),
-        )).extra['cmd'],
+        (await db.revealMediaItem(read.firstWhere((i) => i.id == 'm1500')))
+            .extra['cmd'],
         '$url?m=1500',
       );
       await db.close();
@@ -502,9 +503,8 @@ void main() {
         FlutterSecureStorage.setMockInitialValues({});
 
         final db = await AppDatabase.openAt(path);
-        final channel = (await db.readChannels('src1')).firstWhere(
-          (c) => c.id == 'ch0',
-        );
+        final channel = (await db.readChannels('src1'))
+            .firstWhere((c) => c.id == 'ch0');
         expect(channel.extra, isNot(contains('url')));
         expect(hasSealedLocator(channel.extra), isTrue);
         expect(channel.extra['tvgId'], 'c0');
@@ -521,60 +521,54 @@ void main() {
       },
     );
 
-    test(
-      'a cache already carrying a sealed row is left alone (regenerate instead)',
-      () async {
-        // If any row already looks sealed, the migration can't tell which key
-        // sealed it, so it invalidates the regenerable cache instead of
-        // guessing. Covers the `hasEncrypted` early-return branch.
-        final path = dbPath();
-        final seed = await AppDatabase.openAt(path);
-        await seed.replaceLibrary('src1', 'Src', const [], [
-          Channel(id: 'ch0', name: 'Zero', extra: {'url': url}),
-        ]);
-        await seed.close();
+    test('a cache already carrying a sealed row is left alone (regenerate instead)', () async {
+      // If any row already looks sealed, the migration can't tell which key
+      // sealed it, so it invalidates the regenerable cache instead of
+      // guessing. Covers the `hasEncrypted` early-return branch.
+      final path = dbPath();
+      final seed = await AppDatabase.openAt(path);
+      await seed.replaceLibrary('src1', 'Src', const [], [
+        Channel(id: 'ch0', name: 'Zero', extra: {'url': url}),
+      ]);
+      await seed.close();
 
-        FlutterSecureStorage.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
 
-        final db = await AppDatabase.openAt(path);
-        expect(await db.readChannels('src1'), isEmpty);
-        await db.close();
-      },
-    );
+      final db = await AppDatabase.openAt(path);
+      expect(await db.readChannels('src1'), isEmpty);
+      await db.close();
+    });
 
-    test(
-      'a legacy cache larger than the inline seal threshold still migrates '
-      'correctly (exercises the worker-isolate path)',
-      () async {
-        // kInlineLocatorSealRows is 256; comfortably exceeding it per table
-        // forces `protectSecretLocatorsBulk` through its `compute` worker
-        // path instead of the inline loop — the same technique
-        // `secret_locator_vault_test.dart` uses, now proven end-to-end
-        // through the migration that used to do this per row inside the
-        // write transaction (the ANR this PR fixes).
-        const count = kInlineLocatorSealRows + 50;
-        final path = dbPath();
-        await seedLegacyRows(path, channelCount: count, mediaCount: count);
+    test('a legacy cache larger than the inline seal threshold still migrates '
+        'correctly (exercises the worker-isolate path)', () async {
+      // kInlineLocatorSealRows is 256; comfortably exceeding it per table
+      // forces `protectSecretLocatorsBulk` through its `compute` worker
+      // path instead of the inline loop — the same technique
+      // `secret_locator_vault_test.dart` uses, now proven end-to-end
+      // through the migration that used to do this per row inside the
+      // write transaction (the ANR this PR fixes).
+      const count = kInlineLocatorSealRows + 50;
+      final path = dbPath();
+      await seedLegacyRows(path, channelCount: count, mediaCount: count);
 
-        FlutterSecureStorage.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
 
-        final db = await AppDatabase.openAt(path);
-        final channels = await db.readChannels('src1');
-        expect(channels, hasLength(count));
-        expect(channels.every((c) => hasSealedLocator(c.extra)), isTrue);
-        for (final i in const [0, 1, 255, 256, 305]) {
-          final row = channels.firstWhere((c) => c.id == 'ch$i');
-          expect((await db.revealChannel(row)).extra['url'], '$url?i=$i');
-        }
+      final db = await AppDatabase.openAt(path);
+      final channels = await db.readChannels('src1');
+      expect(channels, hasLength(count));
+      expect(channels.every((c) => hasSealedLocator(c.extra)), isTrue);
+      for (final i in const [0, 1, 255, 256, 305]) {
+        final row = channels.firstWhere((c) => c.id == 'ch$i');
+        expect((await db.revealChannel(row)).extra['url'], '$url?i=$i');
+      }
 
-        final media = await db.readMediaItems('src1', ContentKind.movie);
-        expect(media, hasLength(count));
-        expect(media.every((i) => hasSealedLocator(i.extra)), isTrue);
-        final sample = media.firstWhere((i) => i.id == 'm42');
-        expect((await db.revealMediaItem(sample)).extra['cmd'], '$url?m=42');
-        await db.close();
-      },
-    );
+      final media = await db.readMediaItems('src1', ContentKind.movie);
+      expect(media, hasLength(count));
+      expect(media.every((i) => hasSealedLocator(i.extra)), isTrue);
+      final sample = media.firstWhere((i) => i.id == 'm42');
+      expect((await db.revealMediaItem(sample)).extra['cmd'], '$url?m=42');
+      await db.close();
+    });
   });
 
   group('AppDatabase favorites', () {
@@ -1841,6 +1835,75 @@ void main() {
         isEmpty,
       );
       await db.close();
+    });
+
+    test(
+      'a source cached under both names merges instead of throwing',
+      () async {
+        final db = await AppDatabase.openAt(dbPath());
+        const news = Category(id: 'news', title: 'News');
+        final now = DateTime.now();
+        Future<void> seed(String id, String name, String movie) async {
+          await db.replaceLibrary(
+            id,
+            name,
+            const [news],
+            [Channel(id: '1', name: name, categoryId: 'news')],
+          );
+          await db.replaceEpg(id, [
+            Programme(
+              channelId: '1',
+              start: now.subtract(const Duration(minutes: 5)),
+              stop: now.add(const Duration(minutes: 25)),
+              title: name,
+            ),
+          ]);
+          await db.savePlaybackPosition(
+            id,
+            ContentKind.movie,
+            movie,
+            position: const Duration(minutes: 1),
+            duration: const Duration(minutes: 90),
+          );
+        }
+
+        await seed('demo', 'old', 'only-old');
+        await seed('uuid', 'new', 'only-new');
+        await db.setFavorite('demo', ContentKind.live, '1', true);
+        await db.setFavorite('uuid', ContentKind.live, '1', true);
+        await db.setFavorite('demo', ContentKind.live, '2', true);
+
+        for (var launch = 0; launch < 2; launch++) {
+          await db.migrateSourceNamespace('demo', 'uuid');
+          expect((await db.readChannels('uuid')).map((c) => c.name), ['new']);
+          expect((await db.nowNext('uuid', now)).now['1']?.title, 'new');
+          expect(await db.readFavoriteIds('uuid', ContentKind.live), {
+            '1',
+            '2',
+          });
+          for (final movie in ['only-old', 'only-new']) {
+            expect(
+              await db.readPlaybackPosition('uuid', ContentKind.movie, movie),
+              isNotNull,
+            );
+          }
+          expect(await db.readChannels('demo'), isEmpty);
+        }
+        await db.close();
+      },
+    );
+
+    test('a failing migration does not stop startup', () async {
+      final db = await AppDatabase.openAt(dbPath());
+      await db.close();
+      await migrateAllSourceIdentities(db, [
+        const SourceConfig(
+          id: 'uuid',
+          kind: SourceKind.demo,
+          label: 'Demo',
+          fields: {},
+        ),
+      ]);
     });
 
     test(

@@ -14,8 +14,11 @@ URL, username, password, or MAC address.
 On first startup after this change, all configured sources are migrated in an
 SQLite transaction from their legacy derived namespace to `SourceConfig.id`.
 The active-source path repeats the idempotent migration so restored local/cloud
-profiles are covered too. Any destination-key collision rolls the whole source
-namespace migration back rather than partially moving favorites or caches.
+profiles are covered too. When both namespaces hold rows, favorites, playback
+positions and metadata merge with the destination winning; the legacy provider
+cache is dropped if the destination already has one. A collision must never throw:
+this runs before the first frame, so it used to leave the app unable to start on
+every launch. For the same reason the startup pass logs a failed source and moves on.
 
 ## Content identities
 

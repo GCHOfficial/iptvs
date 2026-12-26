@@ -388,14 +388,12 @@ class AppDatabase {
     }
     final channelKeys = channelExtras.keys.toList();
     final mediaKeys = mediaExtras.keys.toList();
-    final channelProtected = await protectSecretLocatorsBulk(
-      [for (final k in channelKeys) channelExtras[k]!],
-      _vault,
-    );
-    final mediaProtected = await protectSecretLocatorsBulk(
-      [for (final k in mediaKeys) mediaExtras[k]!],
-      _vault,
-    );
+    final channelProtected = await protectSecretLocatorsBulk([
+      for (final k in channelKeys) channelExtras[k]!,
+    ], _vault);
+    final mediaProtected = await protectSecretLocatorsBulk([
+      for (final k in mediaKeys) mediaExtras[k]!,
+    ], _vault);
 
     await _db.transaction((txn) async {
       // Chunked the same way as `_libraryInsertChunk`-gated writes: on
@@ -756,40 +754,71 @@ class AppDatabase {
   /// Atomically moves every cache and user-state row from the pre-PR4
   /// credential-derived namespace to the stable [SourceConfig.id] namespace.
   ///
-  /// A destination collision aborts and rolls back the complete transaction;
-  /// callers must run this before publishing or caching rows under [toSourceId].
+  /// Both namespaces can hold rows, and this runs before the first frame on
+  /// every launch, so a collision must resolve rather than throw: it used to
+  /// abort, which left the app unable to start (IPTVS-29). User state and
+  /// enrichment merge row by row with the destination winning. The provider
+  /// cache does not merge: if the destination has any, the legacy copy is
+  /// dropped, because `programmes` has no unique key (two guides for one
+  /// channel would both survive) and mixed category lists have no order.
   Future<void> migrateSourceNamespace(
     String fromSourceId,
     String toSourceId,
   ) async {
     if (fromSourceId == toSourceId) return;
+    const cacheTables = [
+      'categories',
+      'channels',
+      'programmes',
+      'media_sync',
+      'media_categories',
+      'media_items',
+      'media_page_state',
+    ];
+    const mergedTables = [
+      'media_enrichment',
+      'external_metadata',
+      'favorites',
+      'playback_positions',
+    ];
     await _db.transaction((txn) async {
-      for (final table in const [
-        'categories',
-        'channels',
-        'programmes',
-        'media_sync',
-        'media_categories',
-        'media_items',
-        'media_enrichment',
-        'media_page_state',
-        'external_metadata',
-        'favorites',
-        'playback_positions',
-      ]) {
+      Future<bool> has(String table, String column, String id) async =>
+          (await txn.query(
+            table,
+            columns: [column],
+            where: '$column = ?',
+            whereArgs: [id],
+            limit: 1,
+          )).isNotEmpty;
+
+      var destinationCached = await has('sources', 'id', toSourceId);
+      for (final table in cacheTables) {
+        if (destinationCached) break;
+        destinationCached = await has(table, 'source_id', toSourceId);
+      }
+      Future<void> move(String table, String column) async {
         await txn.update(
           table,
-          {'source_id': toSourceId},
-          where: 'source_id = ?',
+          {column: toSourceId},
+          where: '$column = ?',
           whereArgs: [fromSourceId],
+          conflictAlgorithm: ConflictAlgorithm.ignore,
         );
       }
-      await txn.update(
-        'sources',
-        {'id': toSourceId},
-        where: 'id = ?',
-        whereArgs: [fromSourceId],
-      );
+
+      Future<void> drop(String table, String column) =>
+          txn.delete(table, where: '$column = ?', whereArgs: [fromSourceId]);
+
+      for (final table in cacheTables) {
+        if (!destinationCached) await move(table, 'source_id');
+        await drop(table, 'source_id');
+      }
+      for (final table in mergedTables) {
+        await move(table, 'source_id');
+        await drop(table, 'source_id');
+      }
+      if (!destinationCached) await move('sources', 'id');
+      await drop('sources', 'id');
     });
   }
 
