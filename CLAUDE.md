@@ -344,6 +344,10 @@ screens/  ──▶  LibraryRepository  ──▶  Source (Stalker | Xtream | M3
   row, since the box aspect moved with how much text a tile carried) and a backdrop-less
   continue-watching thumb squashed 2:3 into 16:9. Use `ResizeImage(..., policy: .fit)` explicitly
   if a ceiling on the other axis is ever genuinely wanted.
+  **On Windows/Linux the image index is saved through `data/image_disk_cache.dart`**, installed in
+  `main`'s boot tuple: the package renames a temp file over its index with no fallback, Windows
+  refuses that on the Store build, and each refusal was a Sentry event. Don't build a
+  `DefaultCacheManager` beside it, since both would write the same index file.
   **`memCacheWidth` is part of the cache key, so a size that wobbles is a re-decode** — a miss
   re-runs the whole async resolve with the `placeholder` on screen. Decode widths snap *up* to
   `kImageCacheSizeBucket` (32 physical px) so a window drag / text-scale change / fractional grid
@@ -528,6 +532,7 @@ screens/  ──▶  LibraryRepository  ──▶  Source (Stalker | Xtream | M3
 - **Secrets must never reach logs, on-screen errors, or exported diagnostics.** Provider URLs and
   errors carry credentials. Use `redactUrl` (`lib/data/net.dart`) for any URL that goes into an
   error/log, and `redactText` (same file) for free-form text that may *embed* a URL — it also
+  replaces the account name in home-directory paths (`C:\Users\<user>\…`) and
   scrubs credential-shaped *path* segments (`/live/user/pass/1.ts`): token/long-shaped segments,
   plus the two segments right after an IPTV route keyword (`live|movie|movies|series|timeshift|play`)
   regardless of length (the stream id/filename stays), which `redactUrl`'s query-focused redaction
