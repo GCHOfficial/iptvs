@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show KeyRepeatEvent;
@@ -7,10 +9,13 @@ import '../data/distribution_channel.dart';
 import '../data/cloud_config.dart';
 import '../data/crash_reporter.dart';
 import '../data/diagnostics_log.dart';
+import '../data/device_class.dart';
 import '../data/expiry_cache.dart';
+import '../data/local_playlist_store.dart';
 import '../data/local_profile_store.dart';
 import '../data/metadata_config.dart';
 import '../data/net.dart';
+import '../data/playlist_picker.dart';
 import '../data/source_store.dart';
 import '../data/update_service.dart';
 import '../data/update_store.dart';
@@ -23,6 +28,7 @@ import '../widgets/focusable_card.dart';
 import '../widgets/tv_text_field.dart';
 import 'cloud_sync_screen.dart';
 import 'legal_screen.dart';
+import 'playlist_upload_screen.dart';
 import 'profile_pick_screen.dart';
 import 'source_settings_screen.dart';
 import 'update_flow.dart';
@@ -121,6 +127,11 @@ class _SourcesScreenState extends State<SourcesScreen> {
     );
     if (saved != true) return;
     await _reload();
+    // A different file means different channels; the cache would hide them.
+    final updated = _sources.where((s) => s.id == c.id).firstOrNull;
+    if (updated != null && updated.localPlaylistId != c.localPlaylistId) {
+      await widget.db.invalidateChannels(c.id);
+    }
     _focusCard(c.id);
   }
 
@@ -202,6 +213,9 @@ class _SourcesScreenState extends State<SourcesScreen> {
       // age out on its own, but a re-added source can reuse nothing here (ids
       // are freshly minted) so there is no reason to keep it around.
       await const ExpiryCache().forget(c.id);
+      await const LocalPlaylistStore().deleteUnused([
+        c,
+      ], kept: await widget.store.list());
       await _reload();
     }
   }
@@ -557,6 +571,9 @@ class _SourceCardState extends State<_SourceCard> {
       case SourceKind.xtream:
         return 'Xtream · ${redactUrl(widget.config.fields['host'] ?? '')}';
       case SourceKind.m3u:
+        if (widget.config.localPlaylistId != null) {
+          return 'M3U file · ${widget.config.localPlaylistName}';
+        }
         return 'M3U · ${redactText(widget.config.fields['playlistUrl'] ?? '')}';
       case SourceKind.demo:
         return 'Demo streams';
@@ -993,15 +1010,39 @@ class _EditSourceScreenState extends State<EditSourceScreen> {
   /// busy would fire a second concurrent probe.
   bool _saving = false;
 
+  static const _playlists = LocalPlaylistStore();
+
+  /// A file imported in this form and not saved yet.
+  StagedPlaylist? _staged;
+  bool _saved = false;
+  bool _importing = false;
+  String? _importError;
+
+  /// Files are offered for a new source, or to replace the one a source already
+  /// has. An existing URL source can't be switched: it may be cloud-managed, and
+  /// the next pull would put the URL back over the file.
+  bool get _canUseFile =>
+      _kind == SourceKind.m3u &&
+      (widget.existing == null || widget.existing!.localPlaylistId != null);
+
+  bool get _usesFile =>
+      _canUseFile &&
+      (_staged != null || widget.existing?.localPlaylistId != null);
+
   @override
   void initState() {
     super.initState();
+    unawaited(_playlists.discardAbandoned().catchError((Object _) {}));
     _kind = widget.existing?.kind ?? SourceKind.stalker;
     _label = TextEditingController(text: widget.existing?.label ?? '');
   }
 
   @override
   void dispose() {
+    final staged = _staged;
+    if (staged != null && !_saved && !_saving) {
+      unawaited(_playlists.discard(staged.id));
+    }
     _label.dispose();
     for (final c in _fields.values) {
       c.dispose();
@@ -1037,14 +1078,23 @@ class _EditSourceScreenState extends State<EditSourceScreen> {
           _FieldSpec('password', 'Password', obscure: true),
         ];
       case SourceKind.m3u:
-        return const [
-          _FieldSpec(
-            'playlistUrl',
-            'Playlist URL',
-            hint: 'http://.../list.m3u',
+        return [
+          if (!_usesFile)
+            const _FieldSpec(
+              'playlistUrl',
+              'Playlist URL',
+              hint: 'http://.../list.m3u',
+            ),
+          const _FieldSpec(
+            'epgUrl',
+            'EPG / XMLTV URL (optional)',
+            required: false,
           ),
-          _FieldSpec('epgUrl', 'EPG / XMLTV URL (optional)', required: false),
-          _FieldSpec('userAgent', 'User-Agent (optional)', required: false),
+          const _FieldSpec(
+            'userAgent',
+            'User-Agent (optional)',
+            required: false,
+          ),
         ];
       case SourceKind.demo:
         return const [];
@@ -1071,8 +1121,122 @@ class _EditSourceScreenState extends State<EditSourceScreen> {
     return errors;
   }
 
+  Future<void> _import(Future<StagedPlaylist?> Function() choose) async {
+    if (_importing || _saving) return;
+    setState(() {
+      _importing = true;
+      _importError = null;
+    });
+    StagedPlaylist? chosen;
+    String? error;
+    try {
+      chosen = await choose();
+    } on LocalPlaylistException catch (e) {
+      error = e.message;
+    } catch (e) {
+      DiagnosticsLog.instance.add('m3u', 'import failed: ${e.runtimeType}');
+      error = 'Could not read that file.';
+    }
+    if (!mounted) {
+      if (chosen != null) await _playlists.discard(chosen.id);
+      return;
+    }
+    final replaced = chosen == null ? null : _staged;
+    setState(() {
+      _importing = false;
+      _importError = error;
+      if (chosen != null) {
+        _staged = chosen;
+        _fieldErrors = const {};
+      }
+    });
+    if (replaced != null) await _playlists.discard(replaced.id);
+  }
+
+  Future<void> _useUrlInstead() async {
+    final staged = _staged;
+    setState(() => _staged = null);
+    if (staged != null) await _playlists.discard(staged.id);
+  }
+
+  /// The imported file, if any, and the ways to choose one.
+  List<Widget> _filePicker() {
+    final staged = _staged;
+    final has = _usesFile;
+    final buttons = [
+      if (playlistPickerSupported)
+        OutlinedButton.icon(
+          onPressed: _importing ? null : () => _import(pickPlaylistFile),
+          icon: const Icon(Icons.folder_open_outlined, size: 18),
+          label: Text(has ? 'Replace file' : 'Choose file'),
+        ),
+      OutlinedButton.icon(
+        onPressed: _importing
+            ? null
+            : () => _import(
+                () => Navigator.of(context).push<StagedPlaylist>(
+                  MaterialPageRoute(
+                    builder: (_) => const PlaylistUploadScreen(),
+                  ),
+                ),
+              ),
+        icon: const Icon(Icons.phonelink_outlined, size: 18),
+        label: const Text('Send from another device'),
+      ),
+    ];
+    return [
+      const SizedBox(height: 16),
+      if (has)
+        Text(
+          staged != null
+              ? '${staged.name} · ${staged.channels} '
+                    'channel${staged.channels == 1 ? '' : 's'}'
+              : widget.existing!.localPlaylistName,
+          style: const TextStyle(
+            color: AppColors.textHi,
+            fontWeight: FontWeight.w600,
+          ),
+        )
+      else
+        const Text(
+          'Or use a playlist file from this device, a USB stick, or a phone.',
+          style: TextStyle(color: AppColors.textLo),
+        ),
+      if (has) ...[
+        const SizedBox(height: 4),
+        const Text(
+          'The app keeps its own copy, on this device only. If the original '
+          'changes, replace the file here.',
+          style: TextStyle(color: AppColors.textLo, fontSize: 12),
+        ),
+      ],
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        children: [
+          // Many televisions have no file dialog, so there it comes second.
+          ...isTelevision ? buttons.reversed : buttons,
+          if (staged != null && widget.existing == null)
+            TextButton(
+              onPressed: _importing ? null : _useUrlInstead,
+              child: const Text('Use a URL instead'),
+            ),
+        ],
+      ),
+      if (_importing) ...[
+        const SizedBox(height: 12),
+        const LinearProgressIndicator(minHeight: 2),
+      ],
+      if (_importError case final error?) ...[
+        const SizedBox(height: 8),
+        Text(error, style: const TextStyle(color: AppColors.danger)),
+      ],
+    ];
+  }
+
   Future<void> _save() async {
-    if (_saving) return;
+    if (_saving || _importing) return;
     final specs = _specs(_kind);
     final errors = _validate(specs);
     if (errors.isNotEmpty) {
@@ -1106,8 +1270,19 @@ class _EditSourceScreenState extends State<EditSourceScreen> {
             if (!specKeys.contains(entry.key)) entry.key: entry.value,
         for (final s in specs) s.key: _controller(s.key).text.trim(),
       };
+      final staged = _usesFile ? _staged : null;
+      if (staged != null) {
+        await _playlists.commit(staged.id);
+        fields[kLocalPlaylistField] = staged.id;
+        fields[kLocalPlaylistNameField] = staged.name;
+      }
       final label = _label.text.trim().isEmpty
-          ? _kind.name
+          ? (staged == null
+                ? _kind.name
+                : staged.name.replaceFirst(
+                    RegExp(r'\.m3u8?$', caseSensitive: false),
+                    '',
+                  ))
           : _label.text.trim();
       var config = SourceConfig(
         id: widget.existing?.id ?? newSourceId(),
@@ -1132,6 +1307,10 @@ class _EditSourceScreenState extends State<EditSourceScreen> {
         if (converted != null) config = converted;
       }
       await widget.store.save(config);
+      _saved = staged != null;
+      if (widget.existing case final existing?) {
+        await _playlists.deleteUnused([existing], kept: [config]);
+      }
       if (!mounted) return;
       // The Type menu can be opened while the save is in flight, and it is a
       // route of its own: a plain pop would close it with this form's result.
@@ -1235,6 +1414,7 @@ class _EditSourceScreenState extends State<EditSourceScreen> {
                   hintText: 'e.g. Living room IPTV',
                   textInputAction: TextInputAction.next,
                 ),
+                if (_usesFile) ..._filePicker(),
                 for (final s in _specs(_kind)) ...[
                   const SizedBox(height: 16),
                   TvTextField(
@@ -1251,6 +1431,7 @@ class _EditSourceScreenState extends State<EditSourceScreen> {
                           )
                         : null,
                   ),
+                  if (s.key == 'playlistUrl' && _canUseFile) ..._filePicker(),
                 ],
                 const SizedBox(height: 28),
                 SizedBox(

@@ -383,11 +383,15 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
       await _sync.pushFavorites(widget.store, profileId);
       _knownRemoteRevision = (await _sync.profileRevision(profileId))
           ?.updatedAt;
+      final hasFiles = (await widget.store.list()).any(
+        (c) => c.localPlaylistId != null,
+      );
       if (!mounted) return;
       setState(
         () => _status =
             'Pushed $count source${count == 1 ? '' : 's'} · metadata · favorites '
-            'to $_activeProfileName.',
+            'to $_activeProfileName.'
+            '${hasFiles ? ' Playlist files stay on this device.' : ''}',
       );
     } catch (e) {
       if (mounted) setState(() => _error = friendlyCloudError(e));

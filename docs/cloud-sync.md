@@ -145,6 +145,13 @@ so the credential-bearing columns no longer carry credentials at all — but the
 never-blank-a-secret guarantee still holds through the secret RPCs' absent-means-preserve
 semantics, and the broad `merge_preserving_nonempty` merge is unchanged.
 
+### Imported playlist files are never pushed
+
+An M3U source backed by an imported file (docs/sources.md "Playlists imported from a file") is
+left out of `push_sources` and of the managed ids by `pushableSources`. The file exists on one
+device, so its id means nothing elsewhere. Its favorites stay local too, since favorites sync only
+covers managed sources.
+
 ## Isolated secrets + opt-in E2EE (Phase 2/3)
 
 Secrets no longer live in the broadly-readable rows. The cloud `sources.fields` and

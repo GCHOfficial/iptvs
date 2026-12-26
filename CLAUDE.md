@@ -10,7 +10,7 @@ doc before working in its area**, and update doc + this file together when behav
 - [docs/android-signing.md](docs/android-signing.md) — signing-compromise evidence, package-identity recovery decision, protected release-key setup, and APK certificate gates.
 - [docs/store-publishing.md](docs/store-publishing.md) — Android/Play and Windows/Microsoft Store identities, signing roles, packaging, channel-specific updater ownership, and the per-release submission procedure. Scoped to what a *future* release needs; the completed one-time launch checklists and certification evidence were moved to a gitignored `docs/private/` record.
 - [docs/ios.md](docs/ios.md) — **player implemented, nothing shipped to users yet.** The iOS scope: why the App Store is deliberately skipped, AltStore Classic sideloading (worldwide, $0, 7-day expiry) and its source manifest, and the player — a **single full-hybrid release** (no staged mpv-only tier): a presented `IptvsPlayerViewController` owning an `AVPlayerLayer` (default engine, real HDR/PiP/AirPlay) with libmpv via `media_kit` as the fallback for containers AVFoundation refuses (always SDR on iOS). Compiles, `swift test`, and simulator builds are green; on-device validation (real HDR, real provider headers) is still outstanding. The audio-session blocker is resolved via a git-pin to media_kit's unreleased `iosManageAudioSession` (upstream cadence has stalled — assume a git-pin, not a release, is the long-term posture). AltStore PAL and tvOS are out of scope, with the PAL rejection recorded as a revisitable decision.
-- [docs/sources.md](docs/sources.md) — the provider layer's intricate corners: Stalker adult ("censored") genres that `get_all_channels` omits, multiple EPG guides per source (the claim rules that decide which guide serves a channel, and why a row union would be wrong), how each provider obtains a subscription expiry (Stalker's authorize-before-asking ordering, field/format coverage, the far-future sentinel and its phone-number trap, the shape-only diagnostics), the device-local expiry cache and its staleness rules, and the M3U→Xtream upgrade — where it runs, why cloud-managed sources are skipped, and why the web panel suggests while only the app can prove.
+- [docs/sources.md](docs/sources.md) — the provider layer's intricate corners: Stalker adult ("censored") genres that `get_all_channels` omits, multiple EPG guides per source (the claim rules that decide which guide serves a channel, and why a row union would be wrong), how each provider obtains a subscription expiry (Stalker's authorize-before-asking ordering, field/format coverage, the far-future sentinel and its phone-number trap, the shape-only diagnostics), the device-local expiry cache and its staleness rules, and the M3U→Xtream upgrade — where it runs, why cloud-managed sources are skipped, and why the web panel suggests while only the app can prove; and playlists imported from a file (own copy, device-only, the two ways in).
 - [docs/tv-navigation.md](docs/tv-navigation.md) — the D-pad/focus system: selection models, the Back ladder, `TvTextField`/`FocusableCard` internals, the EPG grid cursor.
 - [docs/player.md](docs/player.md) — the playback stack: Android dual-engine + HDR, Windows native surface, iOS native surface (implemented, on-device validation pending), the shared-engine preview handoff, auto-reconnect, PiP.
 - [docs/cloud-sync.md](docs/cloud-sync.md) — the Supabase panel, pairing, the RLS security model, cloud + device-side profiles.
@@ -183,6 +183,13 @@ screens/  ──▶  LibraryRepository  ──▶  Source (Stalker | Xtream | M3
   them. The web panel detects the same shape but only ever *suggests*: a browser cannot verify a
   provider (mixed content, then CORS, then an unreadable opaque response), so the panel asks and
   the app proves.
+  An M3U source can instead be a **file the user imported** (`SourceConfig.localPlaylistId`,
+  `data/local_playlist_store.dart`): the app keeps its own copy under an opaque id, `playlistUrl` is
+  absent, and it is **never pushed to the cloud nor recorded as managed** (`pushableSources`).
+  Replacing the file must call `AppDatabase.invalidateChannels`, since the channel cache has no age
+  check. Android picks with `PlaylistPicker.kt`; don't swap in `file_selector_android`, which loads
+  the whole file into the Java heap. Televisions without a file dialog use the LAN upload page
+  (`data/playlist_upload_server.dart`). See docs/sources.md "Playlists imported from a file".
 - **`lib/data/library_repository.dart`** — orchestration between a `Source` and the cache: serves
   from SQLite when fresh, refreshes EPG on its own schedule, handles paging (`loadMore*`), runs
   metadata enrichment. The most logic-dense file; treat its cache/refresh/merge paths carefully.
@@ -1444,7 +1451,7 @@ embedded `media_kit_video`, HDR tone-mapped to SDR.
   `flutter_assets`.
 - **Debug-only resource counters must balance.** Every player-lifecycle resource is counted in
   the layer that owns it — Dart `ResourceCounters` (media_kit players and their video controllers, the live watchdog timer,
-  channel-owner claims, Linux native mpv IPC sessions, the LAN diagnostics share server), Kotlin `DebugCounters` (Exo/mpv engines, preview views, progress ticker,
+  channel-owner claims, Linux native mpv IPC sessions, the LAN diagnostics share and playlist upload servers), Kotlin `DebugCounters` (Exo/mpv engines, preview views, progress ticker,
   `SharedEngine` slot), C++ `windowsSurfaces`/`windowsOverlays`/`windowsOverlayDibs` (the last is
   the cached overlay back-buffer DIB), Swift (`iosAvPlayers`/`iosPlayerControllers`/
   `iosPipControllers`/`iosTimeObservers`/`iosAudioClients` — `iosTimeObservers` matters because an

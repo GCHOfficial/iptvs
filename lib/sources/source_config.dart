@@ -6,6 +6,10 @@ import 'source.dart';
 import 'stalker_source.dart';
 import 'xtream_source.dart';
 
+/// [SourceConfig.fields] keys of an imported playlist (`LocalPlaylistStore`).
+const kLocalPlaylistField = 'localPlaylist';
+const kLocalPlaylistNameField = 'localPlaylistName';
+
 enum SourceKind { stalker, xtream, m3u, demo }
 
 final _uuidRe = RegExp(
@@ -96,7 +100,8 @@ class SourceConfig {
       case SourceKind.m3u:
         return M3uSource(
           sourceId: id,
-          playlistUrl: fields['playlistUrl']!,
+          playlistUrl: localPlaylistId == null ? fields['playlistUrl']! : '',
+          localPlaylistId: localPlaylistId,
           epgUrl: _opt('epgUrl'),
           extraEpgUrls: extraEpgUrls,
           userAgent: _opt('userAgent'),
@@ -132,6 +137,15 @@ class SourceConfig {
     SourceKind.m3u => 'm3u:${fields['playlistUrl']}',
     SourceKind.demo => 'demo',
   };
+
+  /// The app's own copy of an imported playlist file, or null for every other
+  /// source. Such a source exists on this device only: `CloudSync.pushSources`
+  /// leaves it out, because the id means nothing anywhere else.
+  String? get localPlaylistId =>
+      kind == SourceKind.m3u ? _opt(kLocalPlaylistField) : null;
+
+  /// The imported file's original name.
+  String get localPlaylistName => _opt(kLocalPlaylistNameField) ?? 'playlist';
 
   String? _opt(String key) {
     final v = fields[key];
@@ -280,7 +294,7 @@ bool sourceCredentialsMissing(SourceConfig config) {
     case SourceKind.xtream:
       return blank('host') || blank('username') || blank('password');
     case SourceKind.m3u:
-      return blank('playlistUrl');
+      return config.localPlaylistId == null && blank('playlistUrl');
     case SourceKind.demo:
       return false;
   }

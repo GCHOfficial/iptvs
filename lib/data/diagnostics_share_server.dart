@@ -126,7 +126,7 @@ class DiagnosticsShareServer {
     await stop();
 
     final effectiveLifetime = _clampLifetime(lifetime);
-    final token = _newToken();
+    final token = newShareToken();
     final bytes = Uint8List.fromList(utf8.encode(body));
 
     // Ephemeral port (0) on every IPv4 interface: predictability is the thing
@@ -141,7 +141,7 @@ class DiagnosticsShareServer {
     _counted = true;
     _server = server;
 
-    final addresses = await _advertisedAddresses(server.port, token);
+    final addresses = await advertisedShareAddresses(server.port, token);
     final handle = DiagnosticsShareHandle(
       port: server.port,
       token: token,
@@ -168,7 +168,7 @@ class DiagnosticsShareServer {
     DiagnosticsLog.instance.add(
       'share',
       'start port=${server.port} addresses=${addresses.length} '
-      'lifetime_ms=${effectiveLifetime.inMilliseconds}',
+          'lifetime_ms=${effectiveLifetime.inMilliseconds}',
     );
     return handle;
   }
@@ -221,7 +221,7 @@ class DiagnosticsShareServer {
         await _refuse(response, HttpStatus.notFound);
         return;
       }
-      if (!_constantTimeEquals(request.uri.path, '/$token')) {
+      if (!constantTimeEquals(request.uri.path, '/$token')) {
         await _refuse(response, HttpStatus.notFound);
         return;
       }
@@ -262,45 +262,6 @@ class DiagnosticsShareServer {
     await response.close();
   }
 
-  /// Every IPv4 address worth showing, ranked by [rankShareHosts] and labelled
-  /// by [shareInterfaceLabel].
-  ///
-  /// Enumeration failing is not a reason to fail the share: the server is bound
-  /// and the port is valid, and a user who knows their device's address can
-  /// still be told one. So this degrades to an empty list.
-  Future<List<DiagnosticsShareAddress>> _advertisedAddresses(
-    int port,
-    String token,
-  ) async {
-    final labels = <String, String>{};
-    final ordered = <String>[];
-    try {
-      final interfaces = await NetworkInterface.list(
-        includeLoopback: false,
-        includeLinkLocal: false,
-        type: InternetAddressType.IPv4,
-      );
-      for (final interface in interfaces) {
-        for (final address in interface.addresses) {
-          final host = address.address;
-          if (labels.containsKey(host)) continue;
-          labels[host] = shareInterfaceLabel(interface.name);
-          ordered.add(host);
-        }
-      }
-    } catch (_) {
-      return const [];
-    }
-    return [
-      for (final host in rankShareHosts(ordered))
-        DiagnosticsShareAddress(
-          label: labels[host] ?? host,
-          host: host,
-          url: 'http://$host:$port/$token',
-        ),
-    ];
-  }
-
   Duration _clampLifetime(Duration lifetime) {
     if (lifetime > maxLifetime) return maxLifetime;
     // A zero or negative lifetime would arm a timer that fires on the next tick
@@ -308,32 +269,72 @@ class DiagnosticsShareServer {
     if (lifetime <= Duration.zero) return const Duration(milliseconds: 1);
     return lifetime;
   }
+}
 
-  String _newToken() {
-    final random = Random.secure();
-    final buffer = StringBuffer();
-    for (var i = 0; i < 16; i++) {
-      buffer.write(random.nextInt(256).toRadixString(16).padLeft(2, '0'));
+/// Every IPv4 address worth showing, ranked by [rankShareHosts] and labelled
+/// by [shareInterfaceLabel].
+///
+/// Enumeration failing is not a reason to fail the share: the server is bound
+/// and the port is valid, and a user who knows their device's address can
+/// still be told one. So this degrades to an empty list.
+Future<List<DiagnosticsShareAddress>> advertisedShareAddresses(
+  int port,
+  String token,
+) async {
+  final labels = <String, String>{};
+  final ordered = <String>[];
+  try {
+    final interfaces = await NetworkInterface.list(
+      includeLoopback: false,
+      includeLinkLocal: false,
+      type: InternetAddressType.IPv4,
+    );
+    for (final interface in interfaces) {
+      for (final address in interface.addresses) {
+        final host = address.address;
+        if (labels.containsKey(host)) continue;
+        labels[host] = shareInterfaceLabel(interface.name);
+        ordered.add(host);
+      }
     }
-    return buffer.toString();
+  } catch (_) {
+    return const [];
   }
+  return [
+    for (final host in rankShareHosts(ordered))
+      DiagnosticsShareAddress(
+        label: labels[host] ?? host,
+        host: host,
+        url: 'http://$host:$port/$token',
+      ),
+  ];
+}
 
-  /// Compares a request path against the expected one without leaking where
-  /// they first diverge.
-  ///
-  /// The loop always runs the full length of [expected] — a fixed 33 characters
-  /// — and the length mismatch is folded into the same accumulator rather than
-  /// returned early, because an early return on length is itself a measurable
-  /// answer. Realistically a LAN's jitter swamps this, but the token is the only
-  /// thing guarding the body and a constant-time compare costs nothing.
-  bool _constantTimeEquals(String candidate, String expected) {
-    var difference = candidate.length ^ expected.length;
-    for (var i = 0; i < expected.length; i++) {
-      final a = i < candidate.length ? candidate.codeUnitAt(i) : 0;
-      difference |= a ^ expected.codeUnitAt(i);
-    }
-    return difference == 0;
+/// 32 lowercase hex characters: the unguessable path of a LAN server.
+String newShareToken() {
+  final random = Random.secure();
+  final buffer = StringBuffer();
+  for (var i = 0; i < 16; i++) {
+    buffer.write(random.nextInt(256).toRadixString(16).padLeft(2, '0'));
   }
+  return buffer.toString();
+}
+
+/// Compares a request path against the expected one without leaking where
+/// they first diverge.
+///
+/// The loop always runs the full length of [expected] — a fixed 33 characters
+/// — and the length mismatch is folded into the same accumulator rather than
+/// returned early, because an early return on length is itself a measurable
+/// answer. Realistically a LAN's jitter swamps this, but the token is the only
+/// thing guarding the body and a constant-time compare costs nothing.
+bool constantTimeEquals(String candidate, String expected) {
+  var difference = candidate.length ^ expected.length;
+  for (var i = 0; i < expected.length; i++) {
+    final a = i < candidate.length ? candidate.codeUnitAt(i) : 0;
+    difference |= a ^ expected.codeUnitAt(i);
+  }
+  return difference == 0;
 }
 
 /// Candidate IPv4 hosts, filtered and ranked for display.

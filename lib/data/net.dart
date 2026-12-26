@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'local_playlist_store.dart' show LocalPlaylistException;
+
 /// Named limits for one HTTP workload. The wire/body ceiling is separate from
 /// the decoded ceiling so compressed responses cannot become decompression
 /// bombs. [totalTimeout] never resets; [idleTimeout] resets for each chunk.
@@ -172,6 +174,7 @@ Future<T> retryTransientNetworkOperation<T>(
 /// contain request URLs, response bodies, or nested stack-like messages, so
 /// those details stay in redacted diagnostics rather than the widget tree.
 String sourceLoadErrorMessage(Object error) {
+  if (error is LocalPlaylistException) return error.message;
   if (isTransientNetworkError(error)) {
     return 'The source did not respond in time. We retried automatically; '
         'check the connection and try again.';

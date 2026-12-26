@@ -26,6 +26,23 @@ a flat playlist can express. The upgrade keeps the same source, so favorites and
 settings survive.
 :::
 
+### Using a playlist file
+
+You can also add an M3U or M3U8 file instead of a URL. Choose **M3U** as the type,
+then either:
+
+- **Choose file** — opens your device's file picker, which also shows USB sticks and
+  cloud drives.
+- **Send from another device** — shows a QR code and a link. Open it on a phone or
+  computer on the same network and pick the file there. Use this on a TV that has no
+  file picker.
+
+The app keeps its own copy, so you can remove the USB stick afterwards. If the
+original changes, edit the source and choose **Replace file**.
+
+A playlist file stays on the device you added it to: cloud sync does not copy it.
+Files can be up to 128 MB.
+
 ## Extra EPG guides
 
 If your provider's guide is thin or missing, you can add more XMLTV guides to a

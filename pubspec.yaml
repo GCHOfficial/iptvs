@@ -53,6 +53,14 @@ dependencies:
   flutter_cache_manager: ^3.6.0
   file: ^7.0.1
   package_info_plus: ^10.2.2
+  # The system file dialog for importing a playlist (lib/data/playlist_picker.dart).
+  # Named per platform rather than through `file_selector`, which would also
+  # bring its Android half: that reads the whole file into the Java heap on the
+  # main thread. Android uses `PlaylistPicker.kt` instead.
+  file_selector_platform_interface: ^2.7.0
+  file_selector_ios: ^0.5.3+7
+  file_selector_linux: ^0.9.4+1
+  file_selector_windows: ^0.9.3+6
   cryptography: ^2.9.0
   timezone: ^0.11.2
   # Renders the cloud-sync pairing code as a scannable panel link. Pure Dart
