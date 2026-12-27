@@ -186,6 +186,10 @@ reason a D-pad regression in them can fail a check rather than a user report.
 - Triggers: PRs touching `android/**`, `lib/player/**`, `lib/screens/**`, the script or the
   workflow; `workflow_dispatch`; a weekly cron. **Keep it non-required**: an emulator that fails
   to boot, or a briefly unreachable public demo stream, must not block a merge.
+- One automatic retry, for one case only: the emulator dropping its adb connection right after
+  boot, before the driver starts. The driver creates its output directory first thing, so once
+  that directory exists a failure is a real result and is never retried.
+  A drop *during* the run is handled by the driver, which reconnects `logcat` and resumes.
 
 ### Which system image, and why not API 28 on a TV image
 

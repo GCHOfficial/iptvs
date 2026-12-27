@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 
 import '../data/load_token.dart';
 import '../data/diagnostics_log.dart';
+import '../data/local_playlist_store.dart';
 import '../data/net.dart';
 import '../data/secret_locator_vault.dart' show hasSealedLocator;
 import 'epg_guides.dart';
@@ -17,7 +18,8 @@ import 'source_identity.dart';
 // `xtream_source.dart` does not import this file, so there is no cycle.
 import 'xtream_source.dart';
 
-/// A [Source] backed by an extended M3U/M3U8 playlist (URL).
+/// A [Source] backed by an extended M3U/M3U8 playlist: a URL, or the app's own
+/// copy of a file the user imported ([localPlaylistId]).
 ///
 /// Stream URLs are static, so resolving needs no network. EPG comes from an
 /// XMLTV guide — either an explicit [epgUrl] or the playlist's own
@@ -32,6 +34,10 @@ class M3uSource
         RefreshableSource {
   final String sourceId;
   final String playlistUrl;
+
+  /// Set for an imported file, in which case [playlistUrl] is empty and nothing
+  /// is downloaded. See [LocalPlaylistStore].
+  final String? localPlaylistId;
   final String? epgUrl;
 
   /// Extra XMLTV guides layered *under* [epgUrl]/`url-tvg`, in priority order.
@@ -63,6 +69,7 @@ class M3uSource
   M3uSource({
     required this.sourceId,
     required this.playlistUrl,
+    this.localPlaylistId,
     this.epgUrl,
     this.extraEpgUrls = const [],
     this.userAgent,
@@ -287,6 +294,8 @@ class M3uSource
   /// time, or deliberately kept flat.
   @override
   Future<SubscriptionExpiry> subscriptionExpiry() async {
+    // A file has no URL to read a date from and no panel to ask.
+    if (localPlaylistId != null) return const SubscriptionExpiry.unknown();
     final fromUrl = subscriptionExpiryFromPlaylistUrl(playlistUrl);
     if (fromUrl.kind != SubscriptionExpiryKind.unknown) return fromUrl;
 
@@ -356,13 +365,19 @@ class M3uSource
 
   Future<void> _ensureParsed() async {
     if (_channels != null) return;
-    final bytes = await _download(Uri.parse(playlistUrl), kPlaylistWorkload);
     // Decode + parse on a background isolate: a large playlist (tens of MB,
     // tens of thousands of channels) would otherwise stall the UI thread for
     // hundreds of ms while building Channel objects.
-    final parsed = bytes.length < _isolateM3uThreshold
-        ? _parseM3uBytes(bytes)
-        : await compute(_parseM3uBytes, bytes);
+    final M3uParsed parsed;
+    if (localPlaylistId case final id?) {
+      final file = await const LocalPlaylistStore().open(id);
+      parsed = await compute(_parseM3uFile, file.path);
+    } else {
+      final bytes = await _download(Uri.parse(playlistUrl), kPlaylistWorkload);
+      parsed = bytes.length < _isolateM3uThreshold
+          ? _parseM3uBytes(bytes)
+          : await compute(_parseM3uBytes, bytes);
+    }
     _channels = parsed.channels;
     _categories = parsed.categories;
     _headerEpgUrl = parsed.headerEpgUrl;
@@ -452,6 +467,36 @@ class M3uParsed {
 /// and pure so it can run under [compute] (no access to instance state).
 M3uParsed _parseM3uBytes(Uint8List bytes) =>
     parseM3uPlaylist(utf8.decode(bytes, allowMalformed: true));
+
+/// As [_parseM3uBytes], reading the file inside the isolate too.
+M3uParsed _parseM3uFile(String path) =>
+    _parseM3uBytes(File(path).readAsBytesSync());
+
+/// How many entries of the playlist at [path] point at a stream address. Runs
+/// under [compute]. A file of bare paths counts as none: they name files on
+/// whatever machine wrote the playlist.
+///
+/// A line scan rather than [parseM3uPlaylist], whose per-channel hashing would
+/// make a low-end TV box pay for a large playlist twice.
+int countPlaylistChannels(String path) {
+  final content = utf8.decode(
+    File(path).readAsBytesSync(),
+    allowMalformed: true,
+  );
+  var count = 0;
+  var pending = false;
+  for (final raw in LineSplitter.split(content)) {
+    final line = raw.trim();
+    if (line.isEmpty) continue;
+    if (line.startsWith('#')) {
+      if (line.startsWith('#EXTINF')) pending = true;
+      continue;
+    }
+    if (pending && line.contains('://')) count++;
+    pending = false;
+  }
+  return count;
+}
 
 /// Parses an extended M3U playlist. Public only for tests — production code
 /// goes through [M3uSource], which runs this on a background isolate.

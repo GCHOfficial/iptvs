@@ -490,7 +490,7 @@ switched to the **Skia OpenGL** renderer at runtime, by exact SoC model:
   away from chips nobody has evidence about. null, blank and everything else keep Impeller.
 - **`MainActivity.getFlutterEngineFlags()`** is the single override that applies it: it adds
   `--enable-impeller=false` to what `super` returns. That is the hook that reaches the engine —
-  in Flutter 3.50.1 `FlutterActivityAndFragmentDelegate.setUpFlutterEngine` builds the engine as
+  in Flutter 3.50.4 `FlutterActivityAndFragmentDelegate.setUpFlutterEngine` builds the engine as
   `new FlutterEngineGroup(context, host.getFlutterEngineFlags().toArray(...))` (up to 3.47.9 it
   was `host.getFlutterShellArgs()`, which 3.50 still honours with a deprecation warning and says
   it removes in the next stable — hence the move), whose constructor calls

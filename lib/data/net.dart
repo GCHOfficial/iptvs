@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'local_playlist_store.dart' show LocalPlaylistException;
+
 /// Named limits for one HTTP workload. The wire/body ceiling is separate from
 /// the decoded ceiling so compressed responses cannot become decompression
 /// bombs. [totalTimeout] never resets; [idleTimeout] resets for each chunk.
@@ -172,6 +174,7 @@ Future<T> retryTransientNetworkOperation<T>(
 /// contain request URLs, response bodies, or nested stack-like messages, so
 /// those details stay in redacted diagnostics rather than the widget tree.
 String sourceLoadErrorMessage(Object error) {
+  if (error is LocalPlaylistException) return error.message;
   if (isTransientNetworkError(error)) {
     return 'The source did not respond in time. We retried automatically; '
         'check the connection and try again.';
@@ -533,6 +536,14 @@ class _BoundedByteSink implements Sink<List<int>> {
   Uint8List takeBytes() => _builder.takeBytes();
 }
 
+/// The account name in a home-directory path (`C:\Users\<name>\…`,
+/// `/home/<name>/…`, `/Users/<name>/…`), often a real person's name. OS errors
+/// quote the full path, so it reached crash reports and exported logs.
+final _userHomePath = RegExp(
+  r"""((?:[A-Za-z]:[\\/]+Users[\\/]+)|(?:(?<![\w.:/-])/(?:home|Users)/))[^\\/:*?"<>|\r\n']+""",
+  caseSensitive: false,
+);
+
 /// Redacts secret-looking material from free-form [text] (an exception
 /// message, an mpv log line) so it is safe to log or show on screen. Finds an
 /// embedded http(s) URL and redacts its path segments that look like
@@ -540,6 +551,11 @@ class _BoundedByteSink implements Sink<List<int>> {
 /// in the *path* (`/live/user/pass/123.ts`), which [redactUrl]'s query-focused
 /// redaction wouldn't touch.
 String redactText(String text) {
+  // First, because the URL/path pass below rewrites separators.
+  text = text.replaceAllMapped(
+    _userHomePath,
+    (match) => '${match.group(1)}<user>',
+  );
   // **Every** URL in the text, not just the first. This used `firstMatch` and
   // returned after replacing one URL, so a second URL in the same line, such
   // as an error that quotes both the requested and the redirected address,

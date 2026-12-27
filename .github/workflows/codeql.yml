@@ -21,7 +21,7 @@ on:
 # it can: the Windows-runner C++ (GDI overlay, HDR badges), the Android Kotlin
 # (native HDR player / preview engine), and the workflow YAML.
 #
-# java-kotlin needs a CodeQL CLI that accepts the app's Kotlin (2.4.20).
+# java-kotlin needs a CodeQL CLI that accepts the app's Kotlin (2.4.21).
 # Support landed in CLI 2.27.1 / codeql-bundle-v2.27.1 (its extractor vendors
 # kotlin-compiler 2.4.20) — an older CLI aborts with "Kotlin version 2.4.20 is
 # too recent" and fails the whole analysis.
@@ -32,9 +32,12 @@ on:
 # the bundle a candidate SHA actually ships before pinning it:
 #   gh api repos/github/codeql-action/contents/src/defaults.json?ref=<sha> \
 #     --jq '.content' | base64 -d
-# The current pin (v4.39.4) ships codeql-bundle-v2.27.5. Kotlin 2.4.0 -> 2.4.10
-# (deps#155) and then 2.4.10 -> 2.4.20 (deps#220) are each exactly the kind of
-# upgrade that required moving the pin.
+# The current pin (v4.39.5) ships codeql-bundle-v2.27.6, which accepts Kotlin
+# below 2.4.30. Kotlin 2.4.0 -> 2.4.10 (deps#155) and then 2.4.10 -> 2.4.20
+# (deps#220) are each exactly the kind of upgrade that required moving the pin.
+# Kotlin 2.5.0 (#322) is held for this reason: as of 2026-12-03 no released
+# bundle accepts it ("Kotlin version 2.5.0 is too recent. CodeQL currently
+# supports versions below 2.4.30").
 #
 # Not covered:
 #   - javascript-typescript: web/ is only Flutter's generated bootstrap (no source).
@@ -43,7 +46,7 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: 3.50.1
+  FLUTTER_VERSION: 3.50.4
 
 jobs:
   analyze:
@@ -75,7 +78,7 @@ jobs:
           # (android/app/libs/libmpv-dovi.aar); other languages don't need it.
           lfs: ${{ matrix.language == 'java-kotlin' }}
 
-      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
@@ -84,7 +87,7 @@ jobs:
       # them — run the real Flutter build under build-mode manual so the tracer
       # sees the compiler.
       - if: matrix.build-mode == 'manual'
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
@@ -134,6 +137,6 @@ jobs:
           flutter pub get
           flutter build apk --debug --flavor development --dart-define=DISTRIBUTION_CHANNEL=development
 
-      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: "/language:${{ matrix.language }}"

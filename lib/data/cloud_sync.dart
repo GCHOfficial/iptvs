@@ -401,6 +401,14 @@ List<int> randomBytes(int n) {
   return List<int>.generate(n, (_) => r.nextInt(256));
 }
 
+/// What a push may send: everything except imported playlist files, which exist
+/// on this device only. They must stay out of the managed ids as well, because a
+/// pull deletes a managed source that the panel no longer lists.
+List<SourceConfig> pushableSources(List<SourceConfig> all) => [
+  for (final c in all)
+    if (c.localPlaylistId == null) c,
+];
+
 /// Maps a Supabase `sources` row to a [SourceConfig]. Pure (no network) so it
 /// can be unit-tested directly. `fields` arrives as a JSON object whose values
 /// are coerced back to strings to match [SourceConfig.fields].
@@ -872,7 +880,8 @@ class CloudSync {
   /// the `push_sources` RPC so the device never has direct write access). Legacy
   /// non-UUID local ids are first
   /// rewritten to UUIDs and persisted, so device and cloud share ids and the push
-  /// is idempotent. After a push the whole local list is cloud-managed. Returns
+  /// is idempotent. After a push the whole local list is cloud-managed, except
+  /// imported playlist files, which never leave the device. Returns
   /// the number of sources pushed.
   Future<int> pushSources(SourceStore store, String profileId) async {
     final crypto = await _resolveCryptoState(profileId);
@@ -905,9 +914,10 @@ class CloudSync {
       await store.setActive(activeNew);
     }
 
+    final pushed = pushableSources(normalized);
     final payload = <Map<String, dynamic>>[];
-    for (var i = 0; i < normalized.length; i++) {
-      final c = normalized[i];
+    for (var i = 0; i < pushed.length; i++) {
+      final c = pushed[i];
       final (broad, secret) = splitFields(c.fields, kSourceSecretKeys);
       final element = await buildSecretElement(
         secret: secret,
@@ -932,8 +942,8 @@ class CloudSync {
       params: {'p_sources': payload, 'p_profile_id': profileId},
     );
     // Everything we just pushed is now cloud-managed.
-    await _writeCloudIds(normalized.map((c) => c.id).toSet());
-    return normalized.length;
+    await _writeCloudIds(pushed.map((c) => c.id).toSet());
+    return pushed.length;
   }
 
   /// Push this device's metadata provider config up to the given profile

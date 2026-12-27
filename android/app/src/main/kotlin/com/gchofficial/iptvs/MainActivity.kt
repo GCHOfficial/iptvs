@@ -30,6 +30,7 @@ class MainActivity : FlutterActivity() {
     private lateinit var previewChannel: MethodChannel
     private lateinit var updatesChannel: MethodChannel
     private lateinit var deviceChannel: MethodChannel
+    private val playlistPicker = PlaylistPicker(this)
     private var pendingInstallPermissionResult: MethodChannel.Result? = null
 
     /**
@@ -169,6 +170,7 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         if (instance?.get() === this) instance = null
         pendingInstallPermissionResult?.success(false)
+        playlistPicker.cancel()
         pendingInstallPermissionResult = null
         super.onDestroy()
     }
@@ -539,6 +541,21 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        // Importing a playlist from a file (`lib/data/playlist_picker.dart`).
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "iptvs/files",
+        ).setMethodCallHandler { call, result ->
+            val destination = call.argument<String>("destination")
+            val maxBytes = call.argument<Number>("maxBytes")
+            when {
+                call.method != "pickPlaylist" -> result.notImplemented()
+                destination == null || maxBytes == null ->
+                    result.error("bad_args", "Missing destination or limit", null)
+                else -> playlistPicker.pick(destination, maxBytes.toLong(), result)
+            }
+        }
+
         // In-app update: launches the system package installer for a
         // downloaded release APK, and the "install unknown apps" settings.
         updatesChannel = MethodChannel(
@@ -727,6 +744,10 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PlaylistPicker.REQUEST_CODE) {
+            playlistPicker.onResult(resultCode, data)
+            return
+        }
         if (requestCode == REQUEST_INSTALL_PERMISSION) {
             pendingInstallPermissionResult?.success(packageManager.canRequestPackageInstalls())
             pendingInstallPermissionResult = null

@@ -110,6 +110,10 @@ publisher account, not something another developer can act on.
 The reusable per-release checks are in
 [`google-play-submission.md`](google-play-submission.md).
 
+Per-release **What's new** copy for Play Console is kept, newest first and
+with its counted length, in
+[`assets/store/google-play/release-notes.md`](../assets/store/google-play/release-notes.md).
+
 New Google Play apps and TV apps are published as Android App Bundles. Do not
 upload the direct-download APK as the Play production artifact.
 
@@ -261,9 +265,12 @@ Each submission:
 1. Replace the Partner Center description with the exact copy in
    `assets/store/microsoft-store/listing.md`; do not place text before its
    dependency disclosure.
-2. Download the workflow artifact and upload only the `.msix` to the
+2. Paste that version's **What's new in this version** text from the same
+   file (newest first, Windows/Store-relevant changes only, at most 1500
+   characters).
+3. Download the workflow artifact and upload only the `.msix` to the
    **IPTVS Player** product in Partner Center.
-3. After certification, install through Microsoft Store and verify the package
+4. After certification, install through Microsoft Store and verify the package
    identity and Microsoft signature with `Get-AppxPackage` and
    `Get-AuthenticodeSignature` before public rollout.
 

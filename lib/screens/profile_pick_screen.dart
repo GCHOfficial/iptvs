@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../data/cloud_config.dart';
 import '../data/cloud_sync.dart';
+import '../data/local_playlist_store.dart';
 import '../data/local_profile_store.dart';
 import '../data/metadata_config.dart';
 import '../data/profile_pin.dart';
@@ -734,8 +735,18 @@ class _ProfilePickScreenState extends State<ProfilePickScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    final wasActive =
+        _activeProfileId == entry.id && _activeSource == entry.source;
+    // Only this profile's sources refer to its imported playlist files. The live
+    // list counts as its own while it is active, and may be newer.
+    final orphaned = [
+      for (final p in await _localStore.loadAll())
+        if (p.id == entry.id)
+          for (final j in p.snapshot.sourcesJson) SourceConfig.fromJson(j),
+      if (wasActive) ...await widget.store.list(),
+    ];
     await _localStore.delete(entry.id);
-    if (_activeProfileId == entry.id && _activeSource == entry.source) {
+    if (wasActive) {
       // Deleting the profile we're currently "in". Its device state is still
       // live in the store; drop to a neutral empty baseline so those leftovers
       // can neither be shown after a Skip nor be parked into another profile on
@@ -749,6 +760,14 @@ class _ProfilePickScreenState extends State<ProfilePickScreen> {
       _activeSource = null;
       await _adoptSoleSurvivor(entry);
     }
+    await const LocalPlaylistStore().deleteUnused(
+      orphaned,
+      kept: [
+        ...await widget.store.list(),
+        for (final p in await _localStore.loadAll())
+          for (final j in p.snapshot.sourcesJson) SourceConfig.fromJson(j),
+      ],
+    );
     await _reload();
   }
 

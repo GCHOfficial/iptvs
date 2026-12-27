@@ -37,18 +37,30 @@ dependencies:
   media_kit: ^1.2.6
   media_kit_video: ^2.0.1
   media_kit_libs_video: ^1.0.7
-  sqflite: ^2.4.6
-  sqflite_common_ffi: ^2.4.7
+  sqflite: ^2.4.8
+  sqflite_common_ffi: ^2.4.8
   sqlite3_flutter_libs: ^0.6.0+eol
   path: ^1.9.1
-  path_provider: ^2.1.6
-  xml: ^7.1.0
+  path_provider: ^2.1.7
+  xml: ^7.2.0
   flutter_secure_storage: ^11.2.0
   crypto: ^3.0.8
   supabase_flutter: ^2.18.3
   url_launcher: ^6.3.3
-  cached_network_image: ^4.1.1
+  cached_network_image: ^4.1.2
+  # Both already came in through cached_network_image; named here because
+  # lib/data/image_disk_cache.dart replaces the image index's file object.
+  flutter_cache_manager: ^3.6.0
+  file: ^7.0.1
   package_info_plus: ^10.2.2
+  # The system file dialog for importing a playlist (lib/data/playlist_picker.dart).
+  # Named per platform rather than through `file_selector`, which would also
+  # bring its Android half: that reads the whole file into the Java heap on the
+  # main thread. Android uses `PlaylistPicker.kt` instead.
+  file_selector_platform_interface: ^2.7.0
+  file_selector_ios: ^0.5.3+7
+  file_selector_linux: ^0.9.4+1
+  file_selector_windows: ^0.9.3+6
   cryptography: ^2.9.0
   timezone: ^0.11.2
   # Renders the cloud-sync pairing code as a scannable panel link. Pure Dart
@@ -63,7 +75,7 @@ dependencies:
   # registration and the iOS pod to exist at all.
   iptvs_ios_player:
     path: packages/iptvs_ios_player
-  sentry_flutter: ^10.7.0
+  sentry_flutter: ^10.10.0
 
 # media_kit_video and media_kit_libs_video (pub.dev) both declare
 # `media_kit: ^1.2.6`. Pinning media_kit itself to a git ref for

@@ -1758,8 +1758,10 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Future<void> _prepareWindowsNativeExit() async {
     if (!Platform.isWindows) return;
-    unawaited(_player.setVolume(0));
-    unawaited(_player.pause());
+    // Closing the window disposes the player while this is still queued, and
+    // media_kit throws on a disposed player. Already silent is the goal here.
+    _player.setVolume(0).ignore();
+    _player.pause().ignore();
     try {
       await _nativeHdrPlayer
           .invokeMethod<bool>('prepareExit')

@@ -20,6 +20,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:iptvs/data/app_database.dart';
@@ -27,6 +28,14 @@ import 'package:iptvs/data/source_store.dart';
 import 'package:iptvs/screens/sources_screen.dart';
 import 'package:iptvs/sources/source_config.dart';
 import 'package:iptvs/widgets/tv_text_field.dart';
+
+/// Holds `save` open so a test can act while it is in flight.
+class _GatedStore extends SourceStore {
+  final gate = Completer<void>();
+
+  @override
+  Future<void> save(SourceConfig config) => gate.future;
+}
 
 void main() {
   late Directory tempDir;
@@ -184,5 +193,39 @@ void main() {
       // The rendered fields still come from the form.
       expect(saved.fields['username'], 'someone');
     });
+  });
+
+  testWidgets('saving closes the form even with the Type menu open', (
+    tester,
+  ) async {
+    final store = _GatedStore();
+    Object? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => result = await Navigator.of(context).push(
+              MaterialPageRoute<bool>(
+                builder: (_) =>
+                    EditSourceScreen(store: store, existing: xtream('one')),
+              ),
+            ),
+            child: const Text('open form'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open form'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save source'));
+    await tester.pump();
+    await tester.tap(find.byType(DropdownButtonFormField<SourceKind>));
+    await tester.pump(const Duration(seconds: 1));
+    store.gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(EditSourceScreen), findsNothing);
+    expect(result, isTrue);
   });
 }

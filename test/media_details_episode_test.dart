@@ -210,4 +210,38 @@ void main() {
       expect(find.byType(MediaDetailsSheet), findsNothing);
     },
   );
+
+  testWidgets('a provider failure shows a plain message and is not unhandled', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MediaDetailsSheet(
+            repo: LibraryRepository(source: _FailingSource(), db: db),
+            item: const MediaItem(
+              id: 'demo-series-1',
+              title: 'Series',
+              kind: ContentKind.series,
+            ),
+            favorite: false,
+            onToggleFavorite: () {},
+            onPlay: null,
+            onPlayEpisode: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('HTTP 404'), findsOneWidget);
+    expect(find.textContaining('hunter2'), findsNothing);
+  });
+}
+
+class _FailingSource extends DemoSource {
+  @override
+  Future<void> connect() async =>
+      throw StateError('HTTP 404 from http://h.test/x?password=hunter2');
 }

@@ -13,6 +13,7 @@ import 'data/cloud_config.dart';
 import 'data/crash_reporter.dart';
 import 'data/device_class.dart';
 import 'data/diagnostics_log.dart';
+import 'data/image_disk_cache.dart';
 import 'data/renderer_class.dart';
 import 'data/secure_local_storage.dart';
 import 'data/source_identity_migration.dart';
@@ -73,11 +74,12 @@ Future<void> main() async {
   // is the wide two-pane UI regardless of the logical width its density
   // reports — `isWideLayout`). Awaiting it ahead of this group added its
   // latency to time-to-first-frame for nothing.
-  final (db, sources, _, _) = await (
+  final (db, sources, _, _, _) = await (
     AppDatabase.open(),
     store.list(),
     detectDeviceClass(),
     _initialiseCloud(),
+    installImageDiskCache(),
   ).wait;
   await migrateAllSourceIdentities(db, sources);
   runApp(IptvApp(db: db, store: store));
